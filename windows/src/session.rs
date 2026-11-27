@@ -21,7 +21,7 @@ use anyhow::{anyhow, bail, Context};
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -43,6 +43,29 @@ const AUDIO_QUEUE_LIMIT: usize = 50;
 
 pub type SasPrompt = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
+#[derive(Debug, Clone)]
+pub struct StreamInfo {
+    pub device_name: String,
+    pub width: u16,
+    pub height: u16,
+    pub refresh_hz: u16,
+    pub codec: Codec,
+    pub mirroring: bool,
+    pub hardware_encoder: bool,
+    pub source: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum SessionState {
+    Connecting,
+    Handshaking,
+    ConfirmingCode(String),
+    Streaming(StreamInfo),
+    Closed(Option<String>),
+}
+
+pub type StateCallback = Arc<dyn Fn(SessionState) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct SessionConfig {
     pub host_name: String,
@@ -59,7 +82,7 @@ pub struct SessionConfig {
 impl Default for SessionConfig {
     fn default() -> Self {
         SessionConfig {
-            host_name: "AnyDisplay host".into(),
+            host_name: "Use That Screen host".into(),
             auto_confirm: false,
             codec: None,
             clipboard: true,
@@ -230,7 +253,6 @@ impl VideoStream {
         pipeline: Box<dyn VideoPipeline>,
         out: Arc<Outbox>,
         events: Sender<Event>,
-        sent: Arc<AtomicU64>,
     ) -> VideoStream {
         let flow = Arc::new(Flow {
             state: Mutex::new(FlowState {
@@ -241,8 +263,8 @@ impl VideoStream {
         });
         let f = flow.clone();
         let thread = std::thread::Builder::new()
-            .name(format!("anydisplay-video-{stream_id}"))
-            .spawn(move || video_loop(stream_id, pipeline, f, out, events, sent))
+            .name(format!("usethatscreen-video-{stream_id}"))
+            .spawn(move || video_loop(stream_id, pipeline, f, out, events))
             .expect("spawn video thread");
         VideoStream {
             stream_id,
@@ -285,7 +307,6 @@ fn video_loop(
     flow: Arc<Flow>,
     out: Arc<Outbox>,
     events: Sender<Event>,
-    sent: Arc<AtomicU64>,
 ) {
     loop {
         let force = {
@@ -346,11 +367,16 @@ fn video_loop(
             }
             .frame(),
         );
-        sent.fetch_add(1, Ordering::Relaxed);
     }
 }
 
 // ---------------------------------------------------------------- connection setup and handshake
+
+/// Limits the paired Android listener to private and shared IPv4 address space.
+pub fn is_android_peer(ip: std::net::Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    ip.is_private() || (first == 100 && (64..=127).contains(&second))
+}
 
 /// Resolves `HOST[:PORT]`, `[v6]:PORT` or a bare IPv6 address.
 pub fn resolve(target: &str, default_port: u16) -> anyhow::Result<SocketAddr> {
@@ -394,6 +420,7 @@ fn run_handshake(
     cfg: &SessionConfig,
     prompt: &SasPrompt,
     handle: &SessionHandle,
+    on_state: Option<&StateCallback>,
 ) -> anyhow::Result<HandshakeOutcome> {
     stream.set_read_timeout(Some(Duration::from_millis(100)))?;
     let mut decoder = FrameDecoder::default();
@@ -415,6 +442,9 @@ fn run_handshake(
                 }
                 Action::ShowSas(code) => {
                     info!("pairing code {code}");
+                    if let Some(cb) = on_state {
+                        cb(SessionState::ConfirmingCode(code.clone()));
+                    }
                     if cfg.auto_confirm {
                         let _ = decision_tx.send(true);
                     } else {
@@ -482,6 +512,7 @@ fn connect_and_handshake(
     cfg: &SessionConfig,
     prompt: &SasPrompt,
     handle: &SessionHandle,
+    on_state: Option<&StateCallback>,
 ) -> anyhow::Result<Box<Established>> {
     let identity = HostIdentity {
         host_id: store.host_id(),
@@ -490,6 +521,9 @@ fn connect_and_handshake(
     };
     let mut retries = 0;
     loop {
+        if let Some(cb) = on_state {
+            cb(SessionState::Connecting);
+        }
         let stream = match TcpStream::connect_timeout(&addr, Duration::from_secs(10)) {
             Ok(s) => s,
             // While re-pairing, the client may still be restarting its listener.
@@ -502,14 +536,11 @@ fn connect_and_handshake(
         };
         stream.set_nodelay(true)?;
         info!("connected to {addr}");
-        let secrets: std::collections::BTreeMap<[u8; 16], [u8; 32]> = store
-            .devices()
-            .keys()
-            .filter_map(|k| crate::util::from_hex(k)?.try_into().ok())
-            .filter_map(|id: [u8; 16]| Some((id, store.secret(&id)?)))
-            .collect();
-        let hs = HostHandshake::new(identity.clone(), move |id| secrets.get(id).copied());
-        match run_handshake(stream, hs, cfg, prompt, handle)? {
+        if let Some(cb) = on_state {
+            cb(SessionState::Handshaking);
+        }
+        let hs = host_handshake(identity.clone(), store);
+        match run_handshake(stream, hs, cfg, prompt, handle, on_state)? {
             HandshakeOutcome::Ok(e) => return Ok(e),
             HandshakeOutcome::Failed(
                 HandshakeError::PeerFailed(auth_fail::UNKNOWN_HOST),
@@ -524,6 +555,16 @@ fn connect_and_handshake(
             HandshakeOutcome::Failed(e, _) => return Err(anyhow!(e)),
         }
     }
+}
+
+fn host_handshake(identity: HostIdentity, store: &PairingStore) -> HostHandshake {
+    let secrets: std::collections::BTreeMap<[u8; 16], [u8; 32]> = store
+        .devices()
+        .keys()
+        .filter_map(|k| crate::util::from_hex(k)?.try_into().ok())
+        .filter_map(|id: [u8; 16]| Some((id, store.secret(&id)?)))
+        .collect();
+    HostHandshake::new(identity, move |id| secrets.get(id).copied())
 }
 
 fn reader_loop(
@@ -570,19 +611,32 @@ fn reader_loop(
 }
 
 fn writer_loop(
-    mut stream: TcpStream,
+    mut stream: impl Write,
     mut cipher: Option<Cipher>,
     out: Arc<Outbox>,
     tx: Sender<Event>,
-) {
+) -> u64 {
+    let mut video_written = 0;
     while let Some(f) = out.next() {
-        if let Err(e) = stream.write_all(&encode_frame(&f, cipher.as_mut())) {
+        let bytes = encode_frame(&f, cipher.as_mut());
+        if let Err(e) = stream.write_all(&bytes) {
+            let error = format!(
+                "send failed: channel={} type=0x{:02x} ({} wire bytes): {e}",
+                f.channel,
+                f.ty,
+                bytes.len()
+            );
+            debug!("{error}");
             out.close(false);
-            let _ = tx.send(Event::Closed(format!("send failed: {e}")));
-            return;
+            let _ = tx.send(Event::Closed(error));
+            return video_written;
+        }
+        if f.channel == channel::VIDEO && f.ty == ty::VIDEO_FRAME {
+            video_written += 1;
         }
     }
     let _ = stream.flush();
+    video_written
 }
 
 // ---------------------------------------------------------------- the session
@@ -598,7 +652,77 @@ pub fn run(
     prompt: SasPrompt,
     handle: &SessionHandle,
 ) -> anyhow::Result<SessionSummary> {
-    let est = *connect_and_handshake(addr, store, platform, cfg, &prompt, handle)?;
+    run_with_state(addr, store, platform, cfg, prompt, handle, None)
+}
+
+/// Like [`run`], notifying `on_state` as the session moves through connecting, handshaking,
+/// pairing confirmation, streaming, and closing.
+pub fn run_with_state(
+    addr: SocketAddr,
+    store: &mut PairingStore,
+    platform: &mut dyn Platform,
+    cfg: &SessionConfig,
+    prompt: SasPrompt,
+    handle: &SessionHandle,
+    on_state: Option<StateCallback>,
+) -> anyhow::Result<SessionSummary> {
+    let est = match connect_and_handshake(
+        addr,
+        store,
+        platform,
+        cfg,
+        &prompt,
+        handle,
+        on_state.as_ref(),
+    ) {
+        Ok(e) => *e,
+        Err(e) => {
+            if let Some(cb) = &on_state {
+                cb(SessionState::Closed(Some(format!("{e:#}"))));
+            }
+            return Err(e);
+        }
+    };
+    run_established(est, store, platform, cfg, handle, on_state)
+}
+
+pub fn run_incoming(
+    stream: TcpStream,
+    store: &mut PairingStore,
+    platform: &mut dyn Platform,
+    cfg: &SessionConfig,
+    handle: &SessionHandle,
+    on_state: Option<StateCallback>,
+) -> anyhow::Result<SessionSummary> {
+    // Winsock can inherit nonblocking mode from the listener. Session I/O relies on timeouts.
+    stream.set_nonblocking(false)?;
+    stream.set_nodelay(true)?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    let hs = host_handshake(
+        HostIdentity {
+            host_id: store.host_id(),
+            host_name: cfg.host_name.clone(),
+            host_os: platform.host_os(),
+        },
+        store,
+    )
+    .require_pairing();
+    let reject_pairing: SasPrompt = Arc::new(|_| false);
+    let est = match run_handshake(stream, hs, cfg, &reject_pairing, handle, on_state.as_ref())? {
+        HandshakeOutcome::Ok(est) => *est,
+        HandshakeOutcome::Failed(e, _) => return Err(anyhow!(e)),
+    };
+    run_established(est, store, platform, cfg, handle, on_state)
+}
+
+fn run_established(
+    est: Established,
+    store: &mut PairingStore,
+    platform: &mut dyn Platform,
+    cfg: &SessionConfig,
+    handle: &SessionHandle,
+    on_state: Option<StateCallback>,
+) -> anyhow::Result<SessionSummary> {
     let r = &est.result;
     if let Some(secret) = r.pair_secret {
         store.pair(&r.device_id, &r.device_name, &secret)?;
@@ -622,14 +746,14 @@ pub fn run(
         let (s, tx, stop) = (stream.try_clone()?, tx.clone(), reader_stop.clone());
         let (decoder, recv) = (est.decoder, est.recv);
         std::thread::Builder::new()
-            .name("anydisplay-reader".into())
+            .name("usethatscreen-reader".into())
             .spawn(move || reader_loop(s, decoder, recv, tx, stop))?
     };
     let writer = {
         let (s, out, tx) = (stream.try_clone()?, out.clone(), tx.clone());
         let send = est.send;
         std::thread::Builder::new()
-            .name("anydisplay-writer".into())
+            .name("usethatscreen-writer".into())
             .spawn(move || writer_loop(s, send, out, tx))?
     };
     handle.attach(tx.clone());
@@ -650,9 +774,9 @@ pub fn run(
         stream_id: 0,
         video: None,
         audio: None,
-        sent: Arc::new(AtomicU64::new(0)),
         end_at: None,
         next_clipboard: now,
+        on_state: on_state.clone(),
         summary: SessionSummary {
             device_name: est.result.device_name.clone(),
             mode: Some(est.result.mode),
@@ -675,22 +799,25 @@ pub fn run(
         }
         None => out.close(false),
     }
-    let _ = writer.join();
+    let video_written = writer.join().unwrap_or_default();
     reader_stop.store(true, Ordering::Relaxed);
     let _ = stream.shutdown(Shutdown::Both);
     let _ = reader.join();
 
     let mut summary = live.summary;
-    summary.frames_sent = live.sent.load(Ordering::Relaxed);
+    summary.frames_sent = video_written;
     summary.error = end.error;
     match &summary.error {
         Some(e) => warn!("session closed: {e}"),
         None => info!("session closed"),
     }
     info!(
-        "sent {} video frames in {} stream(s)",
+        "wrote {} video frames to the socket in {} stream(s)",
         summary.frames_sent, summary.streams
     );
+    if let Some(cb) = &on_state {
+        cb(SessionState::Closed(summary.error.clone()));
+    }
     Ok(summary)
 }
 
@@ -730,9 +857,9 @@ struct Live<'a> {
     stream_id: u32,
     video: Option<VideoStream>,
     audio: Option<AudioStream>,
-    sent: Arc<AtomicU64>,
     end_at: Option<Instant>,
     next_clipboard: Instant,
+    on_state: Option<StateCallback>,
     summary: SessionSummary,
 }
 
@@ -1038,11 +1165,22 @@ impl Live<'_> {
             opened.pipeline,
             self.out.clone(),
             self.tx.clone(),
-            self.sent.clone(),
         ));
         self.summary.streams += 1;
         self.summary.last_config = Some(config);
         self.phase = Phase::Streaming;
+        if let Some(cb) = &self.on_state {
+            cb(SessionState::Streaming(StreamInfo {
+                device_name: self.summary.device_name.clone(),
+                width: opened.width as u16,
+                height: opened.height as u16,
+                refresh_hz: opened.fps as u16,
+                codec: opened.codec,
+                mirroring: flags & stream_flags::MIRROR != 0,
+                hardware_encoder: opened.hardware_encoder,
+                source: opened.source,
+            }));
+        }
         if self.end_at.is_none() {
             self.end_at = self.cfg.duration.map(|d| Instant::now() + d);
         }
@@ -1053,6 +1191,28 @@ impl Live<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writer_counts_only_complete_video_writes() {
+        let out = Outbox::new();
+        out.send(Frame {
+            channel: channel::CONTROL,
+            ty: ty::BYE,
+            body: vec![0],
+        });
+        for _ in 0..2 {
+            out.send(Frame {
+                channel: channel::VIDEO,
+                ty: ty::VIDEO_FRAME,
+                body: vec![0],
+            });
+        }
+        out.close(true);
+        let (tx, rx) = mpsc::channel();
+        // Two seven-byte messages fit, with three bytes left for the last one.
+        assert_eq!(writer_loop(&mut [0u8; 17][..], None, out, tx), 1);
+        assert!(matches!(rx.try_recv(), Ok(Event::Closed(_))));
+    }
 
     #[test]
     fn outbox_priority_and_drain() {
@@ -1086,6 +1246,16 @@ mod tests {
         out.close(true);
         let first = out.next().unwrap();
         assert_eq!(first.body, vec![10]);
+    }
+
+    #[test]
+    fn accepts_lan_and_tailscale_peers() {
+        for address in ["192.168.1.10", "100.64.0.0", "100.127.255.255"] {
+            assert!(is_android_peer(address.parse().unwrap()), "{address}");
+        }
+        for address in ["100.63.255.255", "100.128.0.0", "8.8.8.8", "127.0.0.1"] {
+            assert!(!is_android_peer(address.parse().unwrap()), "{address}");
+        }
     }
 
     #[test]

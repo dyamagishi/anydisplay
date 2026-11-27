@@ -37,7 +37,7 @@ JDK 17とAndroid SDK 36を用意して、リポジトリ直下から実行する
 android/gradlew -p android :app:testDebugUnitTest :app:assembleDebug
 ```
 
-開発版は `dev.anydisplay.client.dev`、表示名は `AnyDisplay Dev`。元の配布APKと別にインストールできる。releaseのアプリIDは変更していない。
+開発版は `com.usethatscreen.client.dev`、表示名は `Use That Screen Dev`。元の配布APKと別にインストールできる。releaseのアプリIDは変更していない。
 
 `DecodeNegotiationTest` では、申告が過小/過大な場合、縦横、上限、アライメント、最大4候補、初出力待ちの5秒境界、入力なし、静止画面、旧stream、Surface再生成、ホストの縮小、同じ実サイズの繰り返し、資源不足を検証する。時刻を引数として与えるため、時間待ちをせず期限の境界を確認できる。
 
@@ -50,8 +50,8 @@ android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e liveHost true \
-  -e class dev.anydisplay.client.video.DecodeNegotiationDeviceTest \
-  dev.anydisplay.client.dev.test/androidx.test.runner.AndroidJUnitRunner
+  -e class com.usethatscreen.client.video.DecodeNegotiationDeviceTest \
+  com.usethatscreen.client.dev.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 テスト内から通常の失敗通知APIを呼び、実ホストとの縮小再交渉・描画、旧streamの通知無視、縦横の変更、4候補での終了、資源不足で縮小しない終了、再接続を確認する。製品コードに失敗注入の設定や端末専用のフラグは追加しない。無出力の期限は純粋状態機械のテストで検証する。

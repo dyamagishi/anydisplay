@@ -3,7 +3,7 @@
 use super::frame::Frame;
 use super::wire::{DecodeError, Reader, Writer};
 
-pub const MAGIC: [u8; 4] = *b"ANYD";
+pub const MAGIC: [u8; 4] = *b"UTSC";
 pub const MAJOR: u16 = 1;
 pub const MINOR: u16 = 0;
 pub const DEFAULT_PORT: u16 = 47820;
@@ -100,6 +100,7 @@ pub mod host_caps {
     pub const NATIVE_PEN: u32 = 1 << 1;
     pub const CLIPBOARD: u32 = 1 << 2;
     pub const AUDIO: u32 = 1 << 3;
+    pub const MOUSE_SIDE_BUTTONS: u32 = 1 << 4;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -498,7 +499,7 @@ mod tests {
 
     #[test]
     fn device_info_layout() {
-        // Same bytes anydisplay_ref.py's client sends.
+        // Same bytes usethatscreen_ref.py's client sends.
         let info = DeviceInfo {
             screen_w: 1920,
             screen_h: 1080,
@@ -511,11 +512,11 @@ mod tests {
             max_touches: 10,
             pen_caps: 0x1f,
             audio: 1,
-            model: "anydisplay-ref".into(),
+            model: "usethatscreen-ref".into(),
             os_version: "python".into(),
         };
         let b = info.body();
-        assert_eq!(b.len(), 2 + 2 + 12 + 4 + 4 + 1 + 4 + 1 + 2 + 14 + 2 + 6);
+        assert_eq!(b.len(), 2 + 2 + 12 + 4 + 4 + 1 + 4 + 1 + 2 + 17 + 2 + 6);
         assert_eq!(&b[..4], &[0x80, 0x07, 0x38, 0x04]);
         assert_eq!(DeviceInfo::from_body(&b).unwrap(), info);
     }

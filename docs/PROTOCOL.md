@@ -1,6 +1,6 @@
-# AnyDisplay Protocol, version 1
+# Use That Screen Protocol, version 1
 
-AnyDisplay turns an Android device into an extra display and pen tablet for a desktop
+Use That Screen turns an Android device into an extra display and pen tablet for a desktop
 computer. Two roles exist:
 
 - **Client**: the Android device. It listens for TCP connections, decodes video,
@@ -8,7 +8,7 @@ computer. Two roles exist:
 - **Host**: the desktop computer (macOS or Windows). It connects to the client,
   creates or captures a display, encodes video, and injects input.
 
-Every implementation (Android, macOS, Windows, `tools/anydisplay_ref.py`) follows this
+Every implementation (Android, macOS, Windows, `tools/usethatscreen_ref.py`) follows this
 document byte for byte. When code and this document disagree, the document wins
 and the code is a bug.
 
@@ -26,7 +26,7 @@ and the code is a bug.
 - TCP. The client listens on port **47820** on all interfaces.
 - USB: the host runs `adb forward tcp:<local> tcp:47820` and connects to
   `127.0.0.1:<local>`. The client sees a loopback peer.
-- Wi-Fi: the client advertises mDNS/DNS-SD service `_anydisplay._tcp.` with its device
+- Wi-Fi: the client advertises mDNS/DNS-SD service `_usethatscreen._tcp.` with its device
   name as instance name and TXT records `id=<32 hex chars device_id>` and `v=1`.
   Hosts may also connect to a manually entered IP.
 - `TCP_NODELAY` on both sides.
@@ -81,8 +81,8 @@ All handshake frames use channel 0 and are never encrypted.
 
 | type | name       | dir   | body |
 |------|------------|-------|------|
-| 0x01 | HELLO_C    | C→H   | `bytes[4] magic="ANYD"`, `u16 major=1`, `u16 minor=0`, `bytes[16] device_id`, `str device_name`, `u8 link`, `u8 auth_required`, `bytes[65] client_pub`, `bytes[32] client_commit` |
-| 0x02 | HELLO_H    | H→C   | `bytes[4] magic="ANYD"`, `u16 major=1`, `u16 minor=0`, `bytes[16] host_id`, `str host_name`, `str host_os`, `u8 auth_mode`, `bytes[65] host_pub`, `bytes[32] host_nonce` |
+| 0x01 | HELLO_C    | C→H   | `bytes[4] magic="UTSC"`, `u16 major=1`, `u16 minor=0`, `bytes[16] device_id`, `str device_name`, `u8 link`, `u8 auth_required`, `bytes[65] client_pub`, `bytes[32] client_commit` |
+| 0x02 | HELLO_H    | H→C   | `bytes[4] magic="UTSC"`, `u16 major=1`, `u16 minor=0`, `bytes[16] host_id`, `str host_name`, `str host_os`, `u8 auth_mode`, `bytes[65] host_pub`, `bytes[32] host_nonce` |
 | 0x08 | REVEAL     | C→H   | `bytes[32] client_nonce` |
 | 0x06 | SAS_OK     | both  | empty |
 | 0x03 | AUTH_H     | H→C   | `bytes[32] mac` |
@@ -121,7 +121,7 @@ All handshake frames use channel 0 and are never encrypted.
 5. Both compute `transcript = SHA-256(body(HELLO_C) || body(HELLO_H) || body(REVEAL))`
    where `body(x)` is the frame body without length/channel/type.
 6. Mode 1 only (numeric comparison):
-   - `sas = u32_le(SHA-256("anydisplay/1 sas" || transcript)[0..4]) mod 1 000 000`,
+   - `sas = u32_le(SHA-256("usethatscreen/1 sas" || transcript)[0..4]) mod 1 000 000`,
      shown as 6 digits with leading zeros on **both** screens.
    - Each user confirms the numbers match. On confirmation a side sends `SAS_OK`;
      on rejection it sends `AUTH_FAIL(user_rejected)`.
@@ -131,7 +131,7 @@ All handshake frames use channel 0 and are never encrypted.
 7. Key schedule:
    - `Z` = ECDH(own private key, peer public key), the 32-byte X coordinate.
    - `psk` = empty for modes 0 and 1, the 32-byte `pair_secret` for mode 2.
-   - `okm = HKDF-SHA256(salt=transcript, ikm=Z || psk, info="anydisplay/1 keys", L=96)`.
+   - `okm = HKDF-SHA256(salt=transcript, ikm=Z || psk, info="usethatscreen/1 keys", L=96)`.
    - `k_h2c = okm[0..32]`, `k_c2h = okm[32..64]`, `k_confirm = okm[64..96]`.
 8. Host sends `AUTH_H` with `mac = HMAC-SHA256(k_confirm, "host" || transcript)`.
    Client verifies (constant time), else `AUTH_FAIL(bad_mac)`.
@@ -143,7 +143,7 @@ All handshake frames use channel 0 and are never encrypted.
     encrypted frame, and both sides persist it (client keyed by `host_id` with
     `host_name`, host keyed by `device_id` with `device_name`).
 
-ASCII strings in the formulas (`"anydisplay/1 sas"`, `"host"`, ...) are their raw
+ASCII strings in the formulas (`"usethatscreen/1 sas"`, `"host"`, ...) are their raw
 ASCII bytes without length prefix.
 
 ### 4.3 Timeouts
@@ -164,7 +164,7 @@ new `CONFIG` with a new `stream_id` and starts the new stream with a keyframe.
 |------|-------------|------|------|
 | 0x10 | DEVICE_INFO | C→H  | `u16 screen_w`, `u16 screen_h` (current orientation, physical px), `f32 xdpi`, `f32 ydpi`, `f32 max_refresh`, `u32 codecs` (bit0 H.264, bit1 HEVC, bit2 AV1), `u16 max_decode_w`, `u16 max_decode_h`, `u8 max_touches`, `u32 pen_caps` (bit0 pressure, bit1 tilt, bit2 hover, bit3 eraser, bit4 barrel button), `u8 audio` (bit0 PCM s16le), `str model`, `str os_version` |
 | 0x11 | CONFIG_REQ  | C→H  | `u16 width`, `u16 height` (stream size; 0,0 = screen size), `u16 refresh_hz`, `u8 codec` (1 H.264, 2 HEVC, 3 AV1), `u32 bitrate_kbps` (0 = auto), `u8 quality` (1–100), `u8 flags` (bit0 hidpi, bit1 audio, bit2 client draws cursor, bit3 mirror main display instead of extending) |
-| 0x12 | CONFIG      | H→C  | `u32 stream_id`, `u16 width`, `u16 height`, `u16 refresh_hz`, `u8 codec`, `u32 bitrate_kbps`, `u8 flags` (same bits as request, as granted), `u16 logical_w`, `u16 logical_h` (desktop size in points on macOS, 96-DPI units on Windows), `u32 host_caps` (bit0 native touch, bit1 native pen, bit2 clipboard, bit3 audio) |
+| 0x12 | CONFIG      | H→C  | `u32 stream_id`, `u16 width`, `u16 height`, `u16 refresh_hz`, `u8 codec`, `u32 bitrate_kbps`, `u8 flags` (same bits as request, as granted), `u16 logical_w`, `u16 logical_h` (source size in points on macOS, 96-DPI units on Windows), `u32 host_caps` (bit0 native touch, bit1 native pen, bit2 clipboard, bit3 audio, bit4 mouse side buttons, bit5 view-only stream) |
 | 0x13 | PING        | both | `u32 seq`, `u64 sender_time_us` |
 | 0x14 | PONG        | both | `u32 seq`, `u64 echoed sender_time_us` |
 | 0x15 | STATS       | C→H  | `u32 frames_decoded`, `u32 frames_dropped`, `u32 avg_decode_us`, `u32 rtt_us`, `u32 bytes_received` (since previous STATS, sent every second) |
@@ -237,8 +237,11 @@ a degree.
 | 0x52 | KEY    | C→H | `u8 action` (0 up, 1 down), `u16 hid_usage` (USB HID keyboard page), `u16 modifiers` (bit0 ctrl, bit1 shift, bit2 alt, bit3 meta) |
 | 0x53 | TEXT   | C→H | `str text` (committed IME text, host types it as Unicode) |
 | 0x54 | SCROLL | C→H | `u16 x`, `u16 y`, `i16 dx`, `i16 dy` (stream pixels, positive = content moves right/down), `u8 phase` (0 begin, 1 change, 2 end, 3 momentum) |
-| 0x55 | MOUSE  | C→H | `u8 action` (0 move, 1 down, 2 up), `u8 button` (0 left, 1 right, 2 middle), `u16 x`, `u16 y` |
+| 0x55 | MOUSE  | C→H | `u8 action` (0 move, 1 down, 2 up), `u8 button` (0 left, 1 right, 2 middle, 3 back, 4 forward), `u16 x`, `u16 y` |
 
+- Send back and forward buttons only if the host advertises bit4 in `CONFIG.host_caps`.
+- With bit5 set, the host ignores input and sends neither audio nor clipboard. The client
+  leaves stream controls such as local zoom available and keeps input and clipboard local.
 - `KEY.modifiers` is the set of modifiers the user holds for this key. The host
   presses any of them that are not already down before the key and releases
   them after it.

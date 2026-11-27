@@ -17,11 +17,11 @@ pub struct Adb {
 }
 
 impl Adb {
-    /// `ANYDISPLAY_ADB`, then `PATH`, then the Android SDK default locations.
+    /// `USETHATSCREEN_ADB`, then `PATH`, then the Android SDK default locations.
     pub fn locate() -> Option<Adb> {
         let exe = if cfg!(windows) { "adb.exe" } else { "adb" };
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(p) = std::env::var_os("ANYDISPLAY_ADB") {
+        if let Some(p) = std::env::var_os("USETHATSCREEN_ADB") {
             candidates.push(p.into());
         }
         if let Some(path) = std::env::var_os("PATH") {
@@ -34,8 +34,16 @@ impl Adb {
         }
         if cfg!(windows) {
             if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-                candidates.push(PathBuf::from(local).join(r"Android\Sdk\platform-tools\adb.exe"));
+                candidates.push(PathBuf::from(&local).join(r"Android\Sdk\platform-tools\adb.exe"));
+                candidates.push(PathBuf::from(local).join(r"Microsoft\WinGet\Links\adb.exe"));
             }
+            if let Some(program_data) = std::env::var_os("ProgramData") {
+                candidates.push(PathBuf::from(program_data).join(r"chocolatey\bin\adb.exe"));
+            }
+            if let Some(profile) = std::env::var_os("USERPROFILE") {
+                candidates.push(PathBuf::from(profile).join(r"scoop\shims\adb.exe"));
+            }
+            candidates.push(PathBuf::from(r"C:\platform-tools\adb.exe"));
         } else if let Some(home) = std::env::var_os("HOME") {
             candidates.push(PathBuf::from(&home).join("Library/Android/sdk/platform-tools/adb"));
             candidates.push(PathBuf::from(home).join("Android/Sdk/platform-tools/adb"));
