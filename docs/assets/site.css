@@ -973,10 +973,6 @@ footer a {
   position: relative;
   z-index: 1;
 }
-.hero .eyebrow {
-  color: var(--hero-muted);
-  margin-bottom: 23px;
-}
 .hero .status-dot {
   background: var(--lime);
   box-shadow: 0 0 12px #ceff587a;
@@ -1008,6 +1004,9 @@ footer a {
   color: var(--hero-muted);
   font-size: 12px;
   margin-bottom: 0;
+}
+.hero .fine-print strong {
+  color: var(--hero-text);
 }
 .landing .primary {
   background: var(--lime);
@@ -1485,9 +1484,6 @@ footer a {
   .hero h1 {
     font-size: clamp(41px, 9vw, 64px);
     margin-bottom: 18px;
-  }
-  .hero .eyebrow {
-    margin-bottom: 16px;
   }
   .hero-art {
     max-width: 495px;
