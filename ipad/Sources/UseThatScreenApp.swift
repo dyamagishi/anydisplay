@@ -16,6 +16,7 @@ struct UseThatScreenApp: App {
 private struct ContentView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("pencilOnly") private var pencilOnly = false
     @ObservedObject var session: DisplaySession
 
     var body: some View {
@@ -108,9 +109,11 @@ private struct ContentView: View {
     }
 
     private func stream(config: Config) -> some View {
-        ZStack {
+        let viewOnly = HostCaps(rawValue: config.hostCaps).contains(.viewOnly)
+        return ZStack {
             Color.black.ignoresSafeArea()
-            StreamSurface(renderer: session.renderer)
+            StreamSurface(session: session, config: config, inputEnabled: session.receivedVideo &&
+                          !viewOnly && scenePhase == .active, pencilOnly: pencilOnly)
                 .ignoresSafeArea()
                 .accessibilityIdentifier("stream-surface")
             if !session.receivedVideo {
@@ -128,13 +131,24 @@ private struct ContentView: View {
                 .accessibilityIdentifier("disconnect-stream")
         }
         .overlay(alignment: .topLeading) {
-            if HostCaps(rawValue: config.hostCaps).contains(.viewOnly) {
+            if viewOnly {
                 Text("Shared window")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(8)
                     .background(.black.opacity(0.7), in: Capsule())
                     .padding()
+            } else {
+                Button {
+                    pencilOnly.toggle()
+                } label: {
+                    Label("Pencil Only", systemImage: pencilOnly ? "pencil.circle.fill" : "pencil.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(pencilOnly ? Color.accentColor : .black.opacity(0.7))
+                .accessibilityValue(pencilOnly ? "On" : "Off")
+                .accessibilityIdentifier("pencil-only")
+                .padding()
             }
         }
         .statusBarHidden()
@@ -142,36 +156,5 @@ private struct ContentView: View {
 
     private func start(_ size: CGSize) {
         session.start(size: CGSize(width: size.width * displayScale, height: size.height * displayScale))
-    }
-}
-
-private struct StreamSurface: UIViewRepresentable {
-    let renderer: StreamRenderer
-
-    func makeUIView(context: Context) -> View {
-        View(renderer: renderer)
-    }
-
-    func updateUIView(_ view: View, context: Context) {}
-
-    final class View: UIView {
-        private let renderer: StreamRenderer
-
-        init(renderer: StreamRenderer) {
-            self.renderer = renderer
-            super.init(frame: .zero)
-            backgroundColor = .black
-            layer.addSublayer(renderer.layer)
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            renderer.layer.frame = bounds
-            CATransaction.commit()
-        }
     }
 }

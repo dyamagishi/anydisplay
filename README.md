@@ -87,7 +87,9 @@ the full display. For Android-initiated Wi-Fi sessions on Windows, see the [Wind
 
 The full wire format, handshake and key schedule are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-A build-from-source [iPad client](ipad/README.md) can view an extended or mirrored desktop over Wi-Fi.
+The build-from-source [iPad client](ipad/README.md) supports Wi-Fi display streaming, direct
+touch and Apple Pencil pressure and tilt on the Mac host. Compatibility with individual
+Mac drawing apps needs physical-device testing.
 
 ## Download
 
@@ -232,7 +234,6 @@ Real stylus pressure/tilt, Windows touch, audio and clipboard need more hardware
 - Google Play and F-Droid listings
 - Linux host
 - Several devices connected to one computer at the same time
-- iPad client
 
 ## Contributing
 
