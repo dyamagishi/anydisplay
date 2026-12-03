@@ -1097,7 +1097,6 @@ footer a {
   outline-offset: -2px;
 }
 .hero-visual {
-  position: relative;
   min-width: 0;
 }
 .hero-art {
@@ -1298,24 +1297,6 @@ footer a {
   color: var(--hero-text);
   font-size: 11px;
 }
-.motion-toggle {
-  position: absolute;
-  right: 0;
-  bottom: -12px;
-  display: none;
-  align-items: center;
-  gap: 6px;
-  min-height: 27px;
-  color: var(--hero-muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-.motion-toggle input {
-  margin: 0;
-  accent-color: var(--lime);
-  color-scheme: dark;
-  cursor: pointer;
-}
 .compatibility {
   display: flex;
   align-items: center;
@@ -1444,14 +1425,11 @@ footer a {
   .hero-pointer {
     transition: opacity 350ms ease;
   }
-  .hero-stage[data-pointer]:not(:has(.motion-toggle input:checked)) .hero-pointer {
+  .hero-stage[data-pointer] .hero-pointer {
     opacity: 1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .motion-toggle {
-    display: inline-flex;
-  }
   .hero-aurora::before {
     animation: aurora 14s ease-in-out infinite alternate;
   }
@@ -1472,10 +1450,6 @@ footer a {
   }
   .star-three {
     animation-delay: -2.5s;
-  }
-  .hero-stage:has(.motion-toggle input:checked) .hero-aurora::before,
-  .hero-stage:has(.motion-toggle input:checked) .hero-art > * {
-    animation-play-state: paused;
   }
 }
 @keyframes aurora {
@@ -1520,9 +1494,6 @@ footer a {
   }
   .hero-aurora::before {
     inset: 33% -28% -4%;
-  }
-  .motion-toggle {
-    bottom: -15px;
   }
   .compatibility > span {
     display: none;
