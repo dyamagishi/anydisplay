@@ -18,7 +18,84 @@ document.querySelectorAll("[data-platform]").forEach((button) => {
 const os = navigator.userAgentData?.platform || navigator.platform || "";
 if (platformSwitch && /win/i.test(os)) showPlatform("windows");
 
+const heroDownload = document.querySelector("[data-hero-download]");
+if (heroDownload) {
+  const agent = navigator.userAgent;
+  const platform = /Android/i.test(agent)
+    ? "android"
+    : /iPad/i.test(agent) || (/mac/i.test(os) && navigator.maxTouchPoints > 1)
+      ? "ipad"
+      : /iPhone|iPod/i.test(agent)
+        ? "iphone"
+        : /win/i.test(os)
+          ? "windows"
+          : /mac/i.test(os)
+            ? "mac"
+            : null;
+  const platformLabels = {
+    android: "Download for Android",
+    mac: "Download for macOS",
+    windows: "Download for Windows",
+    ipad: "See iPad build docs",
+    iphone: "See iPhone support",
+  };
+  const action = platform && document.querySelector(`#download-${platform} .button`);
+  if (action) {
+    heroDownload.href = action.href;
+    heroDownload.querySelector("use").setAttribute("href", `#icon-${platform}`);
+    heroDownload.querySelector("span").textContent = platformLabels[platform];
+    if (action.dataset.download) heroDownload.dataset.download = action.dataset.download;
+  }
+
+  const options = document.querySelector(".download-options");
+  const summary = options.querySelector("summary");
+  options.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link) return;
+    options.open = false;
+  });
+  options.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !options.open) return;
+    event.preventDefault();
+    options.open = false;
+    summary.focus();
+  });
+  document.addEventListener("click", (event) => {
+    if (!options.contains(event.target)) options.open = false;
+  });
+
+  function openSupport() {
+    if (location.hash === "#iphone-support") {
+      document.getElementById("iphone-support").open = true;
+    }
+  }
+  window.addEventListener("hashchange", openSupport);
+  document.querySelectorAll('a[href="#iphone-support"]').forEach((link) => {
+    link.addEventListener("click", () => {
+      document.getElementById("iphone-support").open = true;
+    });
+  });
+  openSupport();
+}
+
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const heroStage = document.querySelector(".hero-stage");
+const interactivePointer = matchMedia(
+  "(prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine)",
+);
+if (heroStage) {
+  heroStage.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || !interactivePointer.matches) return;
+    const bounds = heroStage.getBoundingClientRect();
+    heroStage.style.setProperty("--pointer-x", `${event.clientX - bounds.left}px`);
+    heroStage.style.setProperty("--pointer-y", `${event.clientY - bounds.top}px`);
+    heroStage.toggleAttribute("data-pointer", true);
+  });
+  heroStage.addEventListener("pointerleave", () => {
+    heroStage.removeAttribute("data-pointer");
+  });
+}
 
 // Spin each digit of the measurement into place, like a mechanical counter.
 const roll = document.querySelector("[data-roll]");
