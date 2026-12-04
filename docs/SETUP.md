@@ -1,7 +1,7 @@
 # Your first Use That Screen connection
 
 Install [UseThatScreen.apk](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen.apk)
-on an Android 8.0+ phone or tablet, and download the host for your computer from
+on an Android 7.1+ phone or tablet, and download the host for your computer from
 [the latest release](https://github.com/efekurucay/usethatscreen/releases/latest).
 Install a matching release on both devices. Open the Android app and leave it on screen while
 connecting.
@@ -58,6 +58,9 @@ It mirrors an existing monitor unless you install the optional
 5. Keep Use That Screen open on Android. The Mac menu bar app connects authorized USB devices
    automatically by default. On Windows, select the device under **USB** in Use That Screen or run
    the USB command above.
+
+Windows automatic USB connection skips devices using ADB over the network. For a Fire TV Stick
+on the network, use the Wi-Fi connection below.
 
 For a device listed as `(no serial number)`, connect only one USB Android device at a time.
 This case is supported on both hosts starting with v0.1.1. USB uses the existing ADB

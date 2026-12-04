@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.TooltipCompat
 import com.google.android.material.card.MaterialCardView
 import com.usethatscreen.client.R
 import kotlin.math.abs
@@ -27,6 +28,9 @@ class FloatingMenu(context: Context, private val onMoved: (Float, Float) -> Unit
     private val buttons = HashMap<String, View>()
     private val dp = resources.displayMetrics.density
     private val fg = 0xFFE8EAF6.toInt()
+    // The panel may shift to fit on screen without moving the collapsed button.
+    private var anchorX = 0f
+    private var anchorY = 0f
     var expanded = false
         private set
 
@@ -47,7 +51,7 @@ class FloatingMenu(context: Context, private val onMoved: (Float, Float) -> Unit
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(fg)
         contentDescription = label
-        tooltipText = label
+        TooltipCompat.setTooltipText(this, label)
         val out = TypedValue()
         context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
         setBackgroundResource(out.resourceId)
@@ -83,7 +87,7 @@ class FloatingMenu(context: Context, private val onMoved: (Float, Float) -> Unit
         (buttons[id] as? ImageButton)?.apply {
             setImageResource(icon)
             contentDescription = label
-            tooltipText = label
+            TooltipCompat.setTooltipText(this, label)
         }
     }
 
@@ -102,15 +106,31 @@ class FloatingMenu(context: Context, private val onMoved: (Float, Float) -> Unit
         }
     }
 
-    fun toggleExpanded() {
+    private fun toggleExpanded() {
         orient()
         expanded = !expanded
         itemsBox.visibility = if (expanded) View.VISIBLE else View.GONE
         handle.setImageResource(if (expanded) R.drawable.ic_close else R.drawable.ic_menu)
-        post { clampIntoParent() }
     }
 
-    fun clampIntoParent() {
+    fun placeAt(x: Float, y: Float) {
+        anchorX = x
+        anchorY = y
+        clampIntoParent()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        clampIntoParent()
+    }
+
+    private fun clampIntoParent() {
+        translationX = anchorX
+        translationY = anchorY
+        constrainTranslation()
+    }
+
+    private fun constrainTranslation() {
         val p = parent as? View ?: return
         translationX = translationX.coerceIn(0f, (p.width - width).toFloat().coerceAtLeast(0f))
         translationY = translationY.coerceIn(0f, (p.height - height).toFloat().coerceAtLeast(0f))
@@ -137,14 +157,21 @@ class FloatingMenu(context: Context, private val onMoved: (Float, Float) -> Unit
                     if (dragging) {
                         translationX = startTx + dx
                         translationY = startTy + dy
-                        clampIntoParent()
+                        constrainTranslation()
                     }
                 }
                 MotionEvent.ACTION_UP -> {
                     handle.isPressed = false
-                    if (dragging) onMoved(translationX, translationY) else toggleExpanded()
+                    if (dragging) {
+                        if (translationX != startTx) anchorX = translationX
+                        if (translationY != startTy) anchorY = translationY
+                        onMoved(anchorX, anchorY)
+                    } else toggleExpanded()
                 }
-                MotionEvent.ACTION_CANCEL -> handle.isPressed = false
+                MotionEvent.ACTION_CANCEL -> {
+                    handle.isPressed = false
+                    clampIntoParent()
+                }
             }
             true
         }

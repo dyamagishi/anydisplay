@@ -115,6 +115,12 @@ final class DisplaySession: ObservableObject {
         apply(handshake.confirmCode(accepted))
     }
 
+    func sendInput(_ frame: Frame, streamID: UInt32) {
+        guard sendCipher != nil, receivedVideo, let config, config.streamID == streamID,
+              !HostCaps(rawValue: config.hostCaps).contains(.viewOnly) else { return }
+        send(frame)
+    }
+
     private func accept(_ connection: NWConnection) {
         guard self.connection == nil else { connection.cancel(); return }
         self.connection = connection
@@ -206,7 +212,8 @@ final class DisplaySession: ObservableObject {
         let w = UInt16(min(size.width, 4096))
         let h = UInt16(min(size.height, 4096))
         send(DeviceInfo(screenW: w, screenH: h, xdpi: 0, ydpi: 0, maxRefresh: 60, codecs: 1,
-                        maxDecodeW: 4096, maxDecodeH: 4096, maxTouches: 0, penCaps: 0, audio: 0,
+                        maxDecodeW: 4096, maxDecodeH: 4096, maxTouches: TabletInput.maxTouches,
+                        penCaps: TabletInput.pencilCapabilities, audio: 0,
                         model: deviceName, osVersion: "iPadOS \(UIDevice.current.systemVersion)").frame)
         let flags: StreamFlags = mode == .mirror ? [.mirror] : []
         send(ConfigReq(width: w, height: h, refreshHz: 60, codec: Codec.h264.rawValue,

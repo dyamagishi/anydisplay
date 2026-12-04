@@ -11,7 +11,7 @@ USB or Wi-Fi · hardware H.264 / HEVC · pressure-sensitive pen · encrypted pai
 [![CI](https://github.com/efekurucay/usethatscreen/actions/workflows/ci.yml/badge.svg)](https://github.com/efekurucay/usethatscreen/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/efekurucay/usethatscreen?include_prereleases)](https://github.com/efekurucay/usethatscreen/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Android 8.0+](https://img.shields.io/badge/client-Android%208.0%2B-3DDC84?logo=android&logoColor=white)
+![Android 7.1+](https://img.shields.io/badge/client-Android%207.1%2B-3DDC84?logo=android&logoColor=white)
 ![macOS 14+](https://img.shields.io/badge/host-macOS%2014%2B-000000?logo=apple&logoColor=white)
 ![Windows 10/11](https://img.shields.io/badge/host-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)
 
@@ -87,7 +87,9 @@ the full display. For Android-initiated Wi-Fi sessions on Windows, see the [Wind
 
 The full wire format, handshake and key schedule are in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-A build-from-source [iPad client](ipad/README.md) can view an extended or mirrored desktop over Wi-Fi.
+The build-from-source [iPad client](ipad/README.md) supports Wi-Fi display streaming, direct
+touch and Apple Pencil pressure and tilt on the Mac host. Compatibility with individual
+Mac drawing apps needs physical-device testing.
 
 ## Download
 
@@ -99,7 +101,7 @@ Androidデコーダーの申告サイズだけで事前に縮小せず、希望�
 
 | Download | For |
 |---|---|
-| [**UseThatScreen.apk**](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen.apk) | The Android phone or tablet (Android 8.0+) |
+| [**UseThatScreen.apk**](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen.apk) | The Android phone or tablet (Android 7.1+) |
 | [**UseThatScreen-macOS.zip**](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen-macOS.zip) | Mac (Apple silicon and Intel, macOS 14+) |
 | [**Use That Screen Windows setup**](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen-windows-x64-setup.exe) ([portable ZIP](https://github.com/efekurucay/usethatscreen/releases/latest/download/UseThatScreen-windows-x64.zip)) | Windows 10 (1809) / 11, experimental |
 
@@ -127,7 +129,7 @@ same 6-digit code on both screens; accept it on both.
 
 ### 1. Android app
 
-Requires Android 8.0 or newer.
+Requires Android 7.1 or newer.
 
 ```sh
 cd android
@@ -226,6 +228,8 @@ These are specific test reports, not a guarantee for every feature or device.
 | Huawei P30 Pro | MacBook Pro | USB and Wi-Fi video, pairing and touch; 60 fps at 2340×1080 | Maintainer testing; measurements above |
 | TCL NXTPAPER 11 Plus (9469X), Android 15 | Windows 11 | USB discovery with an empty serial, handshake, hardware HEVC stream at 2200×1440 | [@dionisvl, PR #3](https://github.com/efekurucay/usethatscreen/pull/3) |
 | Xiaomi Redmi Note 12 Pro, Android 14 (HyperOS 2.0.16.0) | Mac mini M4, macOS Tahoe 26.6.2 (25G83) | USB and Wi-Fi connection at 1080×2400, with 56–60 fps over USB (ADB) and about 40–58 fps over Wi-Fi | [@motionkartik, issue #6](https://github.com/efekurucay/usethatscreen/issues/6) |
+| Amazon Fire TV Stick 4K Max (2nd generation) | Windows 11 Home 26H2 | Wi-Fi mirroring at 1920×1080, 60 Hz, hardware HEVC | [@dionisvl, issue #16](https://github.com/efekurucay/usethatscreen/issues/16) |
+| Amazon Fire TV Stick 4K (1st generation, Fire OS 6.7.1.1) | Windows | Wi-Fi streaming on v0.2.6 with automatic USB connection enabled. The Fire TV launcher shows a generic app tile. | [@sergeivich, issue #15](https://github.com/efekurucay/usethatscreen/issues/15#issuecomment-7250941685) |
 
 Tried another device? [Send a device report](https://github.com/efekurucay/usethatscreen/issues/new?template=device_report.yml).
 Real stylus pressure/tilt, Windows touch, audio and clipboard need more hardware reports.
@@ -236,7 +240,6 @@ Real stylus pressure/tilt, Windows touch, audio and clipboard need more hardware
 - Google Play and F-Droid listings
 - Linux host
 - Several devices connected to one computer at the same time
-- iPad client
 
 ## Contributing
 

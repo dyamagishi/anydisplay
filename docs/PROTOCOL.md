@@ -248,11 +248,11 @@ a degree.
 - `TOUCH` always lists every contact that is currently down plus the one whose
   state changed (with action up or cancel), so the host can build a complete
   contact frame.
-- `PEN` batches the historical samples of one Android `MotionEvent` (oldest
-  first), so fast strokes keep every sample.
+- `PEN` batches samples oldest first. Android reads historical samples from
+  `MotionEvent`, and iPadOS reads coalesced Apple Pencil touches from UIKit.
 - `tilt_x`/`tilt_y` follow the Windows convention: tilt toward +X/+Y in
   hundredths of a degree, range −9000..9000. The client derives them from
-  Android `AXIS_TILT` and `AXIS_ORIENTATION`.
+  Android `AXIS_TILT` and `AXIS_ORIENTATION` or Apple Pencil altitude and azimuth.
 
 ## 6. Versioning
 

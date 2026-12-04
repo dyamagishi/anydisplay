@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "com.usethatscreen.client"
-        minSdk = 26
+        minSdk = 25
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.2.2"
+        versionCode = 17
+        versionName = "0.2.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -56,6 +56,7 @@ android {
     testOptions {
         unitTests.all {
             it.systemProperty("usethatscreen.vectors", rootProject.file("../tools/vectors.json").absolutePath)
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         }
     }
 }
