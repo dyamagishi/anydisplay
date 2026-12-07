@@ -124,6 +124,11 @@ MikeTheTech) when that driver is installed.
 3. In *Settings → System → Display*, place the new monitor next to your main display.
 4. Run `usethatscreen-win list`. The driver's monitor is marked `[Virtual Display Driver]`.
 
+The Windows installer's **Add Android tablet & phone resolutions** option adds common sizes in
+both orientations. To stay within a 90-mode budget, it removes global refresh rates above
+120 Hz, starting with the highest, as needed. If the result would still exceed 90 modes,
+the installer leaves the configuration file unchanged. Reload the driver after applying the option.
+
 On each stream, usethatscreen-win:
 
 - picks that monitor automatically (unless the client asks to mirror or `--monitor` is given);
