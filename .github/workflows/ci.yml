@@ -125,6 +125,56 @@ jobs:
           }
           & .\installer\add-vdd-resolutions.ps1 -SettingsPath $settings
           if ((Get-FileHash $settings).Hash -ne $hash) { throw 'Applying resolutions twice changed the file' }
+
+          $defaultSizes = @('1024x768', '1280x720', '1920x1080', '2560x1440', '3840x2160')
+          $defaultResolutions = foreach ($size in $defaultSizes) {
+            $width, $height = $size.Split('x')
+            "<resolution><width>$width</width><height>$height</height><refresh_rate>30</refresh_rate></resolution>"
+          }
+          [xml]$reportedConfig = '<vdd_settings><global/><resolutions/></vdd_settings>'
+          $reportedConfig.SelectSingleNode('/vdd_settings/resolutions').InnerXml = $defaultResolutions -join ''
+          $global = $reportedConfig.SelectSingleNode('/vdd_settings/global')
+          $global.InnerXml = (60, 90, 120, 144, 165, 244 | ForEach-Object { "<g_refresh_rate>$_</g_refresh_rate>" }) -join ''
+          $reportedConfig.Save($settings)
+          & .\installer\add-vdd-resolutions.ps1 -SettingsPath $settings
+          [xml]$config = Get-Content -LiteralPath $settings -Raw
+          $rates = $config.SelectNodes('/vdd_settings/global/g_refresh_rate')
+          $resolutions = $config.SelectNodes('/vdd_settings/resolutions/resolution')
+          $localRates = $config.SelectNodes('/vdd_settings/resolutions/resolution/refresh_rate')
+          if ($resolutions.Count -ne 21 -or $localRates.Count -ne 21 -or $rates.Count -ne 3 -or
+              ($rates.InnerText -join ',') -ne '60,90,120' -or $localRates.InnerText -contains '60') {
+            throw 'Expected 21 resolutions with 84 modes and no duplicate 60 Hz entries'
+          }
+
+          # Recreate the affected configuration with every Android size already present.
+          foreach ($rate in $config.SelectNodes('/vdd_settings/resolutions/resolution[position() > 5]/refresh_rate')) {
+            $rate.InnerText = '60'
+          }
+          $config.SelectSingleNode('/vdd_settings/global').InnerXml = $global.InnerXml
+          $config.Save($settings)
+          & .\installer\add-vdd-resolutions.ps1 -SettingsPath $settings
+          [xml]$repaired = Get-Content -LiteralPath $settings -Raw
+          if ($repaired.SelectNodes('/vdd_settings/resolutions/resolution[refresh_rate=30]').Count -ne 21 -or
+              $repaired.SelectNodes('/vdd_settings/global/g_refresh_rate').Count -ne 3) {
+            throw 'Expected the already affected configuration to recover to 84 modes'
+          }
+          $hash = (Get-FileHash $settings).Hash
+          & .\installer\add-vdd-resolutions.ps1 -SettingsPath $settings
+          if ((Get-FileHash $settings).Hash -ne $hash) { throw 'Applying the repair twice changed the file' }
+
+          $global.InnerXml = (60, 75, 90, 100, 120 | ForEach-Object { "<g_refresh_rate>$_</g_refresh_rate>" }) -join ''
+          $reportedConfig.Save($settings)
+          $hash = (Get-FileHash $settings).Hash
+          $rejected = $false
+          try {
+            & .\installer\add-vdd-resolutions.ps1 -SettingsPath $settings
+          } catch {
+            if ($_.Exception.Message -notlike '*exceeding the 90 mode budget*') { throw }
+            $rejected = $true
+          }
+          if (-not $rejected -or (Get-FileHash $settings).Hash -ne $hash) {
+            throw 'Expected the over-budget configuration to be rejected without a write'
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: usethatscreen-win

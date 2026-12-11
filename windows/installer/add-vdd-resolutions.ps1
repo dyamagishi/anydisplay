@@ -1,5 +1,4 @@
-# Adds common Android tablet and phone resolutions (landscape + portrait, 60 Hz)
-# to Virtual Display Driver's vdd_settings.xml if they are not already present.
+# Adds common Android tablet and phone resolutions to Virtual Display Driver's vdd_settings.xml.
 param(
     [string]$SettingsPath = "C:\VirtualDisplayDriver\vdd_settings.xml"
 )
@@ -11,6 +10,15 @@ $resNode = $doc.SelectSingleNode('/vdd_settings/resolutions')
 if ($null -eq $resNode) {
     throw "The driver configuration has no resolutions section: $SettingsPath"
 }
+
+$maxModes = 90
+$globalRates = $doc.SelectNodes('/vdd_settings/global/g_refresh_rate')
+$globalRateValues = @($globalRates | ForEach-Object { [int]$_.InnerText })
+$hasGlobal60 = $globalRateValues -contains 60
+$hasGlobal30 = $globalRateValues -contains 30
+$baseRate = if ($hasGlobal60) { '30' } else { '60' }
+$needsRepair = $resNode.SelectNodes('resolution/refresh_rate').Count +
+    $resNode.SelectNodes('resolution').Count * $globalRates.Count -gt $maxModes
 
 # Common Android tablet & phone native resolutions (width, height) in both orientations.
 $desired = @(
@@ -27,7 +35,7 @@ $desired = @(
 $existing = @{}
 foreach ($r in $resNode.resolution) {
     if ($r.width -and $r.height) {
-        $existing["$($r.width)x$($r.height)"] = $true
+        $existing["$($r.width)x$($r.height)"] = $r
     }
 }
 
@@ -42,14 +50,44 @@ foreach ($pair in $desired) {
         $ew.InnerText = "$w"
         $eh = $doc.CreateElement("height")
         $eh.InnerText = "$h"
-        $er = $doc.CreateElement("refresh_rate")
-        $er.InnerText = "60"
         [void]$el.AppendChild($ew)
         [void]$el.AppendChild($eh)
-        [void]$el.AppendChild($er)
+        if (-not ($hasGlobal60 -and $hasGlobal30)) {
+            $er = $doc.CreateElement("refresh_rate")
+            $er.InnerText = $baseRate
+            [void]$el.AppendChild($er)
+        }
         [void]$resNode.AppendChild($el)
         $changed = $true
+    } elseif ($needsRepair -and $hasGlobal60) {
+        # A global 60 Hz mode covers an Android size with a single local 60 Hz entry.
+        $resolution = $existing[$key]
+        $localRates = $resolution.SelectNodes('refresh_rate')
+        if ($localRates.Count -eq 1 -and $localRates[0].InnerText -eq '60') {
+            if ($hasGlobal30) {
+                [void]$resolution.RemoveChild($localRates[0])
+            } else {
+                $localRates[0].InnerText = $baseRate
+            }
+            $changed = $true
+        }
     }
+}
+
+# VDD applies each global refresh rate to every size, in addition to local entries.
+$resolutionCount = $resNode.SelectNodes('resolution').Count
+$modeCount = $resNode.SelectNodes('resolution/refresh_rate').Count + $resolutionCount * $globalRates.Count
+foreach ($rate in ($globalRates | Sort-Object { [int]$_.InnerText } -Descending)) {
+    if ($modeCount -le $maxModes -or [int]$rate.InnerText -le 120) {
+        break
+    }
+    [void]$rate.ParentNode.RemoveChild($rate)
+    $modeCount -= $resolutionCount
+    $changed = $true
+}
+
+if ($modeCount -gt $maxModes) {
+    throw "The driver configuration would have $modeCount modes, exceeding the $maxModes mode budget: $SettingsPath"
 }
 
 if ($changed) {
